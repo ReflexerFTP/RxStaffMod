@@ -34,12 +34,14 @@ public final class RxGuiClient implements ClientModInitializer {
             RxFonts.load();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            dev.makcimtecak.rxgui.client.feature.StaffDiscord.shutdown();
             RxFonts.dispose();
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             StaffTeam.tick(client);
             StaffRuntime.tick(client);
+            dev.makcimtecak.rxgui.client.feature.StaffDiscord.tick(client);
             dev.makcimtecak.rxgui.client.feature.StaffLive.tick(client);
             if (dev.makcimtecak.rxgui.client.feature.StaffPreview.ENABLED) StaffPreviewTour.tick(client);
             while (openKey.wasPressed()) {

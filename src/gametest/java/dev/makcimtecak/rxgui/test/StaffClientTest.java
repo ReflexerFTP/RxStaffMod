@@ -117,6 +117,17 @@ public class StaffClientTest implements FabricClientGameTest {
                 if (e[0] == 2) ctx.takeScreenshot("rxstaff-4d-reports-7days");
             }
 
+            // 4e. Discord Rich Presence on the real Discord client, if one is running.
+            for (int t = 0; t < 30 && !ctx.computeOnClient(c -> StaffDiscord.status()).equals("on") && !ctx.computeOnClient(c -> StaffDiscord.status()).equals("no-discord"); t++) ctx.waitTicks(20);
+            String discord = ctx.computeOnClient(c -> StaffDiscord.status());
+            System.out.println("[RxStaff test] discord: " + discord + " | " + ctx.computeOnClient(c -> StaffDiscord.lastReply()));
+            check(discord.equals("on") || discord.equals("no-discord"), "Discord refused the presence: " + discord);
+            check(ctx.computeOnClient(c -> StaffDiscord.rankIcon("Ст.Модер")).equals("senior-moder") && ctx.computeOnClient(c -> StaffDiscord.rankIcon("Стажёр")).equals("trainee")
+                    && ctx.computeOnClient(c -> StaffDiscord.rankIcon("Деп.Куратор")).equals("deputy-curator") && ctx.computeOnClient(c -> StaffDiscord.rankIcon("Главный")).equals("staff"), "rank icons");
+            ctx.runOnClient(c -> StaffConfig.get().discordStatusEnabled = false);
+            for (int t = 0; t < 15 && !ctx.computeOnClient(c -> StaffDiscord.status()).equals("off"); t++) ctx.waitTicks(20);
+            check(ctx.computeOnClient(c -> StaffDiscord.status()).equals("off"), "presence not cleared");
+
             // 5. Only (muted) is left next to messages.
             String decorated = ctx.computeOnClient(c -> StaffChatMessages.decorate(Text.literal("hi"), "Cheater_228", true, 0xFFFFFF, "").getString());
             check(decorated.contains("(muted)") && !decorated.contains("(Copy)") && !decorated.contains("(Карточка)"), "chat buttons: " + decorated);

@@ -309,8 +309,8 @@ final class StaffContent {
         RxStyle.divider(ctx, left + 16, 218, colW - 32);
         setting(left, 226, tr("Размер текста", "Text size"), Math.round(config.textScale * 100) + "%",
                 () -> config.textScale = Math.max(1f, config.textScale - .05f), () -> config.textScale = Math.min(1.25f, config.textScale + .05f));
-        RxStyle.section(ctx, tr("Звук, HUD и метки", "Sound, HUD and marks"), left, 290, colW);
-        RxStyle.surface(ctx, left, 308, colW, 226);
+        RxStyle.section(ctx, tr("Звук, HUD и статус", "Sound, HUD and status"), left, 290, colW);
+        RxStyle.surface(ctx, left, 308, colW, 271);
         switchRow(left, 310, colW, tr("Звуки интерфейса", "Interface sounds"), config.soundsEnabled, () -> config.soundsEnabled = !config.soundsEnabled);
         RxStyle.divider(ctx, left + 16, 354, colW - 32);
         switchRow(left, 355, colW, tr("HUD проверки", "Check HUD"), config.checkHudEnabled, () -> config.checkHudEnabled = !config.checkHudEnabled);
@@ -319,11 +319,15 @@ final class StaffContent {
         RxStyle.divider(ctx, left + 16, 444, colW - 32);
         switchRow(left, 445, colW, tr("Напоминания о проверке", "Check reminders"), config.checkRemindersEnabled, () -> config.checkRemindersEnabled = !config.checkRemindersEnabled);
         RxStyle.divider(ctx, left + 16, 489, colW - 32);
-        RxText.line(ctx, tr("HUD и уведомления", "HUD and notices"), left + 18, 504, 180, RxStyle.BODY + .5f, RxStyle.TEXT, false);
-        button(left + colW - 162, 497, 146, 28, tr("Переместить", "Move"), false, () -> MinecraftClient.getInstance().setScreen(new StaffLayoutScreen()));
-        RxText.paragraph(ctx, tr("Напоминания: сигнал и надпись за минуту до конца проверки и когда время вышло.",
-                "Reminders: a sound and a line one minute before the end of a check and when time is up."), left, 546, colW, RxStyle.SMALL, RxStyle.SUBTLE, false, 2);
-
+        switchRow(left, 490, colW, tr("Статус в Discord", "Discord status"), config.discordStatusEnabled, () -> config.discordStatusEnabled = !config.discordStatusEnabled);
+        String discord = StaffDiscord.status();
+        String state = !config.discordStatusEnabled ? "" : discord.equals("on") ? tr("показан", "shown") : discord.equals("no-discord") ? tr("Discord не запущен", "Discord not running")
+                : discord.equals("off") ? tr("подключение…", "connecting…") : discord;
+        float sw = Math.min(150, RxText.width(RxText.fit(state, 150, RxStyle.SMALL), RxStyle.SMALL));
+        RxText.line(ctx, RxText.fit(state, 150, RxStyle.SMALL), left + colW - 72 - sw, 506, sw + 4, RxStyle.SMALL, discord.equals("on") ? RxStyle.SUCCESS : RxStyle.SUBTLE, false);
+        RxStyle.divider(ctx, left + 16, 534, colW - 32);
+        RxText.line(ctx, tr("HUD и уведомления", "HUD and notices"), left + 18, 549, 180, RxStyle.BODY + .5f, RxStyle.TEXT, false);
+        button(left + colW - 162, 542, 146, 28, tr("Переместить", "Move"), false, () -> MinecraftClient.getInstance().setScreen(new StaffLayoutScreen()));
         RxStyle.section(ctx, tr("Цвет акцента", "Accent colour"), right, 148, colW);
         StaffTheme[] themes = StaffTheme.values();
         RxStyle.surface(ctx, right, 166, colW, themes.length * 44 + 8);

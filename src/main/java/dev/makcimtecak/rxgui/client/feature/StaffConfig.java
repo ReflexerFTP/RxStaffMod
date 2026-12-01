@@ -39,6 +39,7 @@ public final class StaffConfig {
     public boolean playerMarksEnabled = true;
     public boolean chatFloodEnabled = true;
     public boolean checkRemindersEnabled = true;
+    public boolean discordStatusEnabled = true;
     public boolean checkHudEnabled = true;
     public int checkHudCorner = 0;
     public float windowScale = 1f;
@@ -89,6 +90,7 @@ public final class StaffConfig {
             playerMarksEnabled = bool(preserved, "playerMarksEnabled", true);
             chatFloodEnabled = bool(preserved, "chatFloodEnabled", true);
             checkRemindersEnabled = bool(preserved, "checkRemindersEnabled", true);
+            discordStatusEnabled = bool(preserved, "discordStatusEnabled", true);
             checkHudEnabled = bool(preserved, "checkHudEnabled", true);
             checkHudCorner = (int) number(preserved, "checkHudCorner", 0, 0, 3);
             windowScale = number(preserved, "windowScale", 1, .8f, 1.3f);
@@ -165,6 +167,7 @@ public final class StaffConfig {
             result.addProperty("playerMarksEnabled", playerMarksEnabled);
             result.addProperty("chatFloodEnabled", chatFloodEnabled);
             result.addProperty("checkRemindersEnabled", checkRemindersEnabled);
+            result.addProperty("discordStatusEnabled", discordStatusEnabled);
             result.addProperty("checkHudEnabled", checkHudEnabled);
             result.addProperty("checkHudCorner", checkHudCorner);
             result.addProperty("windowScale", windowScale);
