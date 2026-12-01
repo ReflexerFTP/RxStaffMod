@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "rxstaff-test",
+  "version": "1.0.0",
+  "name": "RxStaff tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.makcimtecak.rxgui.test.StaffClientTest"]
+  },
+  "depends": { "rxgui": "*" }
+}

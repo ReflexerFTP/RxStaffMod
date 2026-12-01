@@ -1,0 +1,167 @@
+package dev.makcimtecak.rxgui.test;
+
+import dev.makcimtecak.rxgui.client.RxStaffScreen;
+import dev.makcimtecak.rxgui.client.StaffCheckHud;
+import dev.makcimtecak.rxgui.client.StaffLayoutScreen;
+import dev.makcimtecak.rxgui.client.feature.*;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.option.Perspective;
+import net.minecraft.text.Text;
+
+/**
+ * Preview build in a real singleplayer world (run with -Ppreview): the check mark above the player (F5),
+ * advertising highlighted in chat, a check phrase sent with placeholders, the mute list opened on rule 2.8,
+ * and the reworked pages.
+ */
+public class StaffClientTest implements FabricClientGameTest {
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        check(StaffPreview.ENABLED, "run with -Ppreview: the test needs the preview data");
+        ctx.runOnClient(c -> {
+            StaffConfig config = StaffConfig.get();
+            config.language = "ru";
+            config.soundsEnabled = false;
+            config.playerMarksEnabled = true;
+            config.chatAdsEnabled = true;
+            config.chatHighlightEnabled = true;
+        });
+        try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+            sp.getClientWorld().waitForChunksRender();
+            sp.getServer().runCommand("time set day");
+            sp.getServer().runCommand("weather clear");
+            sp.getServer().runCommand("tp @a 0.5 ~ 0.5 0 10");
+            ctx.waitTicks(60);
+            check(ctx.computeOnClient(c -> StaffRuntime.allowed()), "preview did not enable the mod");
+            check(ctx.computeOnClient(c -> StaffLiveData.check() != null), "no preview check data");
+
+            // 1. Mark above the player in third person.
+            ctx.runOnClient(c -> c.options.setPerspective(Perspective.THIRD_PERSON_FRONT));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("rxstaff-1-mark");
+            ctx.runOnClient(c -> c.options.setPerspective(Perspective.FIRST_PERSON));
+
+            // 2. Advertising and an insult in chat.
+            ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("заходите на мой сервер mc.funcraft.ru, айпи: 192.168.1.20"));
+            ctx.waitTicks(10);
+            ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("го в дс discord.gg/abc123"));
+            ctx.waitTicks(10);
+            ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("привет, кто идёт в данж?"));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("rxstaff-2-chat");
+
+            // 3. A phrase goes out as /msg with the placeholders filled.
+            String phrase = StaffPhrases.get().list().get(4);
+            check(phrase.contains("{time}"), "default phrase 5 should use {time}: " + phrase);
+            String filled = ctx.computeOnClient(c -> StaffPhrases.fill(phrase, "Cheater_228"));
+            check(!filled.contains("{time}") && filled.matches(".*\\d+:\\d\\d.*"), "time not filled: " + filled);
+            check(ctx.computeOnClient(c -> StaffPhrases.get().send(phrase, "Cheater_228")), "phrase not sent");
+            check(!ctx.computeOnClient(c -> StaffPhrases.get().send(phrase, "bad name!")), "invalid name accepted");
+
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.phrases()));
+            ctx.waitTicks(30);
+            ctx.takeScreenshot("rxstaff-3-phrases");
+
+            // 4. A mute from an advertising message opens on rule 2.8.
+            ctx.runOnClient(c -> StaffChatHighlight.apply(Text.literal("заходи на play.funtime.su"), "Cheater_228", null, true, false, "test-token"));
+            check("2.8".equals(StaffChatHighlight.suggestedRule("test-token")), "no 2.8 suggestion for an advert");
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.mute("Cheater_228", "test-token")));
+            ctx.waitTicks(30);
+            ctx.takeScreenshot("rxstaff-4-mute-2.8");
+
+            // 4b. Flood, spam and caps in chat, and the rule a mute opens on.
+            ctx.runOnClient(c -> c.setScreen(null));
+            ctx.runOnClient(c -> StaffChatSpam.clear());
+            ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("ПРИВЕТ ВСЕМ КАК ДЕЛА"));
+            ctx.waitTicks(10);
+            ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("аааааааааааа скучно"));
+            ctx.waitTicks(10);
+            for (int i = 0; i < 3; i++) { ctx.runOnClient(c -> c.player.networkHandler.sendChatMessage("продаю меч недорого")); ctx.waitTicks(10); }
+            ctx.takeScreenshot("rxstaff-4b-flood-chat");
+            ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ВЫ ВСЕ НУБЫ ТУТ"), "Cheater_228", null, true, true, "caps-token"); });
+            check("2.4".equals(StaffChatHighlight.suggestedRule("caps-token")), "no 2.4 suggestion for caps");
+
+            // 4c. Check reminders: one minute, time up, re-armed by added time.
+            String steps = ctx.computeOnClient(c -> {
+                StringBuilder out = new StringBuilder();
+                long[] remaining = {120_000, 61_000, 59_000, 30_000, 0, 0, 300_000, 50_000};
+                for (long r : remaining) out.append(StaffCheckReminder.update("Tester", r)).append(' ');
+                StaffCheckReminder.announce(StaffCheckReminder.Alert.MINUTE, "Tester");
+                return out.toString().trim();
+            });
+            check(steps.equals("NONE NONE MINUTE NONE TIME_UP NONE NONE MINUTE"), "reminder steps: " + steps);
+            ctx.waitTicks(4);
+            ctx.takeScreenshot("rxstaff-4c-reminder");
+
+            // 4d. Report periods: the mod pages through the queue itself (RxReport unchanged).
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.category("Reports")));
+            ctx.waitTicks(60);
+            check(ctx.computeOnClient(c -> StaffLiveData.total()) == 45, "all-time total: " + ctx.computeOnClient(c -> StaffLiveData.total()));
+            int[][] expected = {{3, 37, 2}, {2, 12, 1}, {1, -1, 1}, {0, 45, 3}};
+            for (int[] e : expected) {
+                ctx.runOnClient(c -> StaffLive.period(e[0]));
+                for (int t = 0; t < 100 && ctx.computeOnClient(c -> StaffLiveData.periodLoading()); t++) ctx.waitTicks(2);
+                ctx.waitTicks(10);
+                int total = ctx.computeOnClient(c -> StaffLiveData.total()), pages = ctx.computeOnClient(c -> StaffLiveData.pages());
+                System.out.println("[RxStaff test] period " + e[0] + ": " + total + " players, " + pages + " pages");
+                if (e[1] >= 0) check(total == e[1] && pages == e[2], "period " + e[0] + ": " + total + "/" + pages);
+                else check(total >= 5 && total <= 6, "24h total: " + total);
+                if (e[0] == 3) {
+                    check(ctx.computeOnClient(c -> StaffLiveData.reports().size()) == 20, "30d first page size");
+                    ctx.runOnClient(c -> StaffLive.browse(1, 1, 0));
+                    check(ctx.computeOnClient(c -> StaffLiveData.reports().size()) == 17, "30d second page size");
+                    check(ctx.computeOnClient(c -> StaffLiveData.waitingAll()) == 45, "badge must stay on the live queue");
+                    ctx.runOnClient(c -> StaffLive.browse(0, 1, 0));
+                }
+                if (e[0] == 2) ctx.takeScreenshot("rxstaff-4d-reports-7days");
+            }
+
+            // 5. Only (muted) is left next to messages.
+            String decorated = ctx.computeOnClient(c -> StaffChatMessages.decorate(Text.literal("hi"), "Cheater_228", true, 0xFFFFFF, "").getString());
+            check(decorated.contains("(muted)") && !decorated.contains("(Copy)") && !decorated.contains("(Карточка)"), "chat buttons: " + decorated);
+
+            // 6. Drag the check HUD in the layout editor with the real mouse handlers.
+            ctx.runOnClient(c -> { StaffConfig config = StaffConfig.get(); config.hudX = config.hudY = config.toastX = config.toastY = -1; config.checkHudCorner = 0; });
+            ctx.runOnClient(c -> c.setScreen(new StaffLayoutScreen()));
+            ctx.waitTicks(10);
+            ctx.runOnClient(c -> {
+                double toGui = StaffCheckHud.scale(c) / c.getWindow().getScaleFactor();
+                double x = (24 + 100) * toGui, y = (28 + 50) * toGui;
+                var screen = (dev.makcimtecak.rxgui.client.RxCompatScreen) c.currentScreen;
+                screen.mouseClicked(x, y, 0);
+                screen.mouseDragged(x + c.getWindow().getScaledWidth() * .5, y + c.getWindow().getScaledHeight() * .45, 0, 0, 0);
+                screen.mouseReleased(x, y, 0);
+            });
+            float hudX = ctx.computeOnClient(c -> StaffConfig.get().hudX), hudY = ctx.computeOnClient(c -> StaffConfig.get().hudY);
+            check(hudX > .3f && hudX < .8f && hudY > .3f && hudY < .8f, "HUD not dragged: " + hudX + ", " + hudY);
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("rxstaff-5-layout-editor");
+            ctx.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+            ctx.waitTicks(10);
+            check(ctx.computeOnClient(c -> c.currentScreen instanceof RxStaffScreen), "Esc should return to the menu");
+            ctx.runOnClient(c -> c.setScreen(null));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("rxstaff-6-hud-moved");
+
+            // 7. The panel reopens where it was left.
+            ctx.runOnClient(c -> { StaffConfig.get().panelX = -140; StaffConfig.get().panelY = 40; c.setScreen(RxStaffScreen.category("Overview")); });
+            ctx.waitTicks(30);
+            ctx.takeScreenshot("rxstaff-7-panel-moved");
+            ctx.runOnClient(c -> { StaffConfig.get().panelX = 0; StaffConfig.get().panelY = 0; });
+
+            for (String page : new String[]{"Moder", "Chat", "Visuals", "Shifts", "Bind"}) {
+                ctx.runOnClient(c -> c.setScreen(RxStaffScreen.category(page)));
+                ctx.waitTicks(30);
+                ctx.takeScreenshot("rxstaff-page-" + page);
+            }
+            ctx.runOnClient(c -> c.setScreen(null));
+            ctx.waitTicks(5);
+        }
+        System.out.println("[RxStaff test] PASS marks, ad + flood highlight, rule suggestions, reminders, report periods, phrases, no Copy, HUD drag, panel position, pages");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

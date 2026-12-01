@@ -1,0 +1,42 @@
+{
+  "ui_open": {
+    "sounds": [
+      {
+        "name": "rxgui:ui_open",
+        "stream": false
+      }
+    ]
+  },
+  "ui_close": {
+    "sounds": [
+      {
+        "name": "rxgui:ui_close",
+        "stream": false
+      }
+    ]
+  },
+  "ui_click": {
+    "sounds": [
+      {
+        "name": "rxgui:ui_click",
+        "stream": false
+      }
+    ]
+  },
+  "check_minute": {
+    "sounds": [
+      {
+        "name": "rxgui:check_minute",
+        "stream": false
+      }
+    ]
+  },
+  "check_timeup": {
+    "sounds": [
+      {
+        "name": "rxgui:check_timeup",
+        "stream": false
+      }
+    ]
+  }
+}

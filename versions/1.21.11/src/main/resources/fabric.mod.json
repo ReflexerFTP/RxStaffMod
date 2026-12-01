@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rxgui",
+  "version": "${version}",
+  "name": "RxStaff",
+  "description": "InfinityBox staff tools: team statistics and tops, staff chat, player cards, evidence, shifts, reports, checks and rules. Dark minimal interface with a side drawer, Nunito type and soft sounds. OpenGL UI via Glintwein. Press 0 to open.",
+  "authors": ["RxStaff"],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.makcimtecak.rxgui.client.RxGuiClient"]
+  },
+  "mixins": ["rxstaff.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": ">=0.141.5+1.21.11",
+    "minecraft": "${minecraft_version}",
+    "java": ">=21",
+    "glintwein": "0.1.2+mc1.21.11"
+  }
+}

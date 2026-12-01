@@ -1,0 +1,17 @@
+.gradle/
+build/
+run/
+out/
+.idea/
+*.iml
+work/
+logs/
+releases/
+*.log
+build-log*.txt
+# Old design notes about third-party reference clients; not part of the public project.
+REFERENCE_GUI.md
+versions/*/REFERENCE_GUI.md
+versions/*/INSTALL-RU.txt
+versions/*/native/
+versions/*/work/

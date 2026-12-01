@@ -1,0 +1,123 @@
+plugins {
+    id 'fabric-loom' version '1.16.3'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+// `gradle build -Ppreview`: test jar that opens the GUI anywhere with demo data (StaffPreview).
+// The flag resource only exists in this build, so release jars can never enter preview mode.
+if (project.hasProperty('preview')) {
+    version = "${project.mod_version}-preview"
+    sourceSets.main.resources.srcDir 'src/preview/resources'
+}
+
+// Isolated, reproducible UI tour. Never reads the player's normal game directory.
+if (project.hasProperty('preview') && project.hasProperty('tourDir')) {
+    loom.runs.client {
+        runDir project.property('tourDir').toString()
+        vmArg "-Drxstaff.tour=${file(project.property('tourDir')).absolutePath}"
+        if (project.hasProperty('tourQuick')) vmArg '-Drxstaff.tour.quick=true'
+        programArgs '--width', '1600', '--height', '1000'
+    }
+}
+
+base {
+    archivesName = project.archives_base_name
+}
+
+// Real-client test (src/gametest): `gradlew runClientGameTest -Ppreview` opens a singleplayer world with the
+// preview data, checks marks, chat highlighting and the phrases screen, and saves screenshots.
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'rxstaff-test'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
+repositories {
+    // Offline copy of the exact Glintwein build nested in the 2.5.0 release, used when
+    // maven.xtrafrancyz.net is unreachable. Same coordinates, so the remote stays a fallback.
+    maven {
+        name = 'GlintweinLocal'
+        url = file('libs/maven')
+        content { includeGroup 'net.glintwein' }
+    }
+    maven {
+        name = 'Glintwein'
+        url = 'https://maven.xtrafrancyz.net/releases'
+        content { includeGroup 'net.glintwein' }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Transitive runtime dependencies supply Yoga during development.
+    modImplementation "net.glintwein:glintwein-fabric:${project.glintwein_version}"
+    // The offline POM has no transitive dependencies and Loom strips nested jars in dev runs.
+    // Reuse the exact Yoga jars already shipped inside Glintwein; release packaging is unchanged.
+    def localGlintwein = file("libs/maven/net/glintwein/glintwein-fabric/${project.glintwein_version}/glintwein-fabric-${project.glintwein_version}.jar")
+    if (localGlintwein.exists()) {
+        runtimeOnly files(zipTree(localGlintwein).matching { include 'META-INF/jars/lwjgl-yoga-*.jar' })
+    }
+    // The published mod already nests Yoga and its Windows native library.
+    // Include only that mod; Fabric API and Loader remain external dependencies.
+    include("net.glintwein:glintwein-fabric:${project.glintwein_version}") {
+        transitive = false
+    }
+}
+
+processResources {
+    def properties = [
+        version: project.version,
+        minecraft_version: project.minecraft_version,
+        loader_version: project.loader_version
+    ]
+    inputs.properties(properties)
+    inputs.property('previewBuild', project.hasProperty('preview'))
+    filteringCharset = 'UTF-8'
+    filesMatching('fabric.mod.json') {
+        expand properties
+    }
+    // Copy tasks may leave a file from the previous preview build in the output directory.
+    doLast {
+        if (!project.hasProperty('preview')) {
+            delete layout.buildDirectory.file('resources/main/assets/rxgui/preview.flag')
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+jar {
+    from('LICENSE') {
+        rename { "${it}_${project.archives_base_name}" }
+    }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            artifactId = project.archives_base_name
+            from components.java
+        }
+    }
+}
+
+

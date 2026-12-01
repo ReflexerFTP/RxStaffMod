@@ -1,0 +1,13 @@
+RxStaff UI font atlas provenance
+
+Nunito by the Nunito Project Authors (Vernon Adams, Jacques Le Bailly, Manvel Shmavonyan)
+Source: https://github.com/google/fonts/tree/main/ofl/nunito (Nunito[wght].ttf)
+License: SIL Open Font License 1.1; see META-INF/licenses/nunito-OFL.txt
+
+rx-regular-v3.json / .png: Nunito, weight 400
+rx-medium-v3.json / .png: Nunito, weight 500
+rx-semibold-v3.json / .png: Nunito, weight 650
+Atlas format: MTSDF, 96 px/em, distance range 12 px, padding 6 px
+Glyph coverage: 299 characters, Latin and modern Cyrillic with UI symbols (no arrow glyphs)
+Metrics include Nunito GPOS horizontal kerning converted to Unicode pairs.
+Regeneration instructions: tools/fonts/README.md in the project source.
