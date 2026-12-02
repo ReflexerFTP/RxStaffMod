@@ -9,8 +9,10 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** Functional panes inside the black shell; no vanilla widgets. */
 final class StaffContent {
@@ -29,6 +31,8 @@ final class StaffContent {
     private final StaffPhrasesPane phrases = new StaffPhrasesPane(this::categoryChanged);
     private boolean phrasesActive, wordsActive, queueActive, teamActive, chatActive, deskActive, statisticsActive;
     private final StaffConfirmation confirmation = new StaffConfirmation();
+    /** Chat rules ticked for one combined mute (insult + caps...). */
+    private final Set<String> pickedIds = new LinkedHashSet<>();
     private String evidenceToken = "";
     private Context ctx;
     private float mx, my;
@@ -45,7 +49,9 @@ final class StaffContent {
     private int checkMinutes = 15;
 
     StaffContent(RxStaffScreen owner) { this.owner = owner; }
-    void mode(Mode mode, String target) { this.mode = mode; this.target = target; offset = 0; hits.clear(); }
+    void mode(Mode mode, String target) { this.mode = mode; this.target = target; offset = 0; hits.clear(); pickedIds.clear(); }
+    void pickRules(List<String> ids) { pickedIds.clear(); pickedIds.addAll(ids); }
+    List<String> pickedRules() { return pickedRuleList().stream().map(StaffRule::id).toList(); }
     boolean isHolder() { return mode == Mode.HOLDER && !confirmation.active(); }
     boolean modal() { return confirmation.active(); }
     void evidenceToken(String token) { evidenceToken = token; }
@@ -62,7 +68,7 @@ final class StaffContent {
         team.reset(); teamActive = false;
         staffChat.reset(); chatActive = false;
         words.reset(); wordsActive = false; phrasesActive = false;
-        desk.reset(); deskActive = false; confirmation.cancel(); evidenceToken = "";
+        desk.reset(); deskActive = false; confirmation.cancel(); evidenceToken = ""; pickedIds.clear();
         mode = Mode.BROWSE; query = ""; focus = ""; capturing = ""; status = ""; offset = 0; filter = 0;
     }
 
@@ -372,7 +378,9 @@ final class StaffContent {
     private void drawRules(boolean choosing) {
         boolean mute = mode == Mode.MUTE;
         intro(choosing ? (mute ? tr("Мут: ", "Mute: ") : tr("Бан: ", "Ban: ")) + target : tr("Правила сервера", "Server rules"),
-                choosing ? tr("Выберите правило, затем подтвердите ник и срок. Звезда закрепляет правило.",
+                mute ? tr("Выберите правило и подтвердите. Несколько нарушений — отметьте галочками, сроки сложатся в один мут.",
+                        "Choose a rule and confirm. Several violations: tick them and the durations add up into one mute.")
+                : choosing ? tr("Выберите правило, затем подтвердите ник и срок. Звезда закрепляет правило.",
                         "Choose a rule, then confirm the player and duration. Use the star to pin a rule.")
                         : tr("25 правил с последними поправками. Звезда добавляет правило в закреплённые.",
                         "25 rules with the latest amendments. Use the star to pin a rule."));
@@ -407,17 +415,24 @@ final class StaffContent {
             float t = RxStyle.ease(X + 6, y, W - 12, hover ? 1 : 0);
             if (t > .01f) ctx.drawRect(X + 6, y, W - 12, 60, new BorderRadius(8), RxStyle.alpha(accent, Math.round(22 * t)));
             if (i > 0) RxStyle.divider(ctx, X + 18, y - 3, W - 36);
-            RxStyle.badge(ctx, rule.id(), X + 16, y + 20, 48, accent);
+            // Mute rows start with a tick box; ticked rules go into one combined mute.
+            boolean picked = mute && pickedIds.contains(rule.id());
+            float left = mute ? 34 : 0;
+            if (picked) ctx.drawRect(X + 6, y, W - 12, 60, new BorderRadius(8), RxStyle.alpha(accent, 30));
+            if (mute) checkbox(X + 16, y + 19, picked, inside(mx, my, X, y, 50, 60));
+            RxStyle.badge(ctx, rule.id(), X + 16 + left, y + 20, 48, accent);
             String ruleTitle = rule.title(config.english());
             if (ruleTitle.startsWith(rule.id())) ruleTitle = ruleTitle.substring(rule.id().length()).stripLeading().replaceFirst("^[. :—–-]+", "");
             // One-line titles are centred in the row like the badge and punishment; two lines start higher.
-            boolean twoLines = RxText.wrap(ruleTitle, W - 332, RxStyle.BODY).size() > 1;
-            RxText.paragraph(ctx, ruleTitle, X + 80, y + (twoLines ? 13 : 22), W - 332, RxStyle.BODY, RxStyle.TEXT, true, 2);
+            boolean twoLines = RxText.wrap(ruleTitle, W - 332 - left, RxStyle.BODY).size() > 1;
+            RxText.paragraph(ctx, ruleTitle, X + 80 + left, y + (twoLines ? 13 : 22), W - 332 - left, RxStyle.BODY, RxStyle.TEXT, true, 2);
             boolean info = rule.action() == StaffRule.Action.INFORMATION;
             RxText.line(ctx, RxText.fit(rule.punishment(config.english()).replace('·', '/'), 187, RxStyle.SMALL), X + W - 228, y + 23, 190, RxStyle.SMALL,
                     info ? RxStyle.SUBTLE : rule.chat() ? accent : RxStyle.DANGER, true);
             star(X + W - 27, y + 29, StaffRules.isPinned(rule) ? RxStyle.WARNING : RxStyle.SUBTLE);
             if (choosing) hits.add(new Hit(X, y, W - 48, 60, () -> {
+                // Once something is ticked, a row click adds or removes it instead of muting at once.
+                if (mute && !pickedIds.isEmpty()) { togglePicked(rule); return; }
                 if (rule.command(target).isEmpty()) { status = tr("Для этого правила нет автоматического наказания.", "This rule has no automatic punishment."); return; }
                 String fixedPlayer = target, fixedToken = evidenceToken;
                 var captured = StaffCaseRuntime.selected(fixedToken);
@@ -428,11 +443,53 @@ final class StaffContent {
                     } else status = tr("Функция недоступна или подключение изменилось.", "The feature is unavailable or the connection changed.");
                 });
             }));
+            if (mute) hits.add(new Hit(X, y, 50, 60, () -> togglePicked(rule)));
             hits.add(new Hit(X + W - 46, y, 46, 60, () -> StaffRules.togglePinned(rule)));
         }
         RxStyle.scrollbar(ctx, X + W + 6, 192, 386, offset, Math.max(0, rowCount - 6));
-        if (status.isEmpty()) RxText.line(ctx, tr("Колесо мыши — прокрутка", "Mouse wheel scrolls") + "    " + (rows.isEmpty() ? "0" : (offset + 1) + "–" + Math.min(offset + 6, rowCount)) + " / " + rowCount
+        if (mute && !pickedIds.isEmpty()) {
+            List<StaffRule> chosen = pickedRuleList();
+            RxText.line(ctx, tr("Выбрано: ", "Selected: ") + String.join(" + ", chosen.stream().map(StaffRule::id).toList())
+                    + ",   " + tr("мут ", "mute ") + StaffRule.muteDuration(chosen), X, RxStyle.FOOTER_Y, W - 380, RxStyle.SMALL, accent, true);
+            RxStyle.button(ctx, X + W - 364, RxStyle.FOOTER_Y - 8, 120, 30, tr("Сбросить", "Clear"), RxStyle.Tone.GHOST,
+                    inside(mx, my, X + W - 364, RxStyle.FOOTER_Y - 8, 120, 30), true);
+            hits.add(new Hit(X + W - 364, RxStyle.FOOTER_Y - 8, 120, 30, () -> { pickedIds.clear(); status = ""; }));
+            button(X + W - 232, RxStyle.FOOTER_Y - 8, 232, 30, tr("Замутить за выбранные", "Mute for selected"), true, this::confirmPicked);
+        } else if (status.isEmpty()) RxText.line(ctx, tr("Колесо мыши — прокрутка", "Mouse wheel scrolls") + "    " + (rows.isEmpty() ? "0" : (offset + 1) + "–" + Math.min(offset + 6, rowCount)) + " / " + rowCount
                 + (mode == Mode.HOLDER ? "    " + tr("Отпустите Holder, чтобы закрыть", "Release Holder to close") : ""), X, RxStyle.FOOTER_Y, W, RxStyle.CAPTION, RxStyle.SUBTLE, false);
+    }
+
+    private List<StaffRule> pickedRuleList() { return StaffRules.chat().stream().filter(rule -> pickedIds.contains(rule.id())).toList(); }
+
+    private void togglePicked(StaffRule rule) {
+        if (!pickedIds.remove(rule.id())) pickedIds.add(rule.id());
+        status = "";
+    }
+
+    private void checkbox(float x, float y, boolean on, boolean hover) {
+        RxStyle.frame(ctx, x, y, 22, 22, 6, on ? accent : RxStyle.SURFACE_RAISED, on ? accent : hover ? RxStyle.mix(RxStyle.EDGE_STRONG, accent, .6f) : RxStyle.EDGE_STRONG);
+        if (!on) return;
+        int ink = RxStyle.onColor(accent);
+        ctx.drawLine(x + 5.5f, y + 11.5f, x + 9.5f, y + 15.5f, 2.2f, new BorderRadius(1.1f), ink);
+        ctx.drawLine(x + 9.5f, y + 15.5f, x + 16.5f, y + 7, 2.2f, new BorderRadius(1.1f), ink);
+    }
+
+    /** One mute for every ticked rule: the durations add up, the reason lists the rules. */
+    private void confirmPicked() {
+        List<StaffRule> chosen = pickedRuleList();
+        String fixedPlayer = target, fixedToken = evidenceToken;
+        if (chosen.isEmpty() || StaffRule.muteCommand(chosen, fixedPlayer).isEmpty()) { status = tr("Проверьте ник игрока.", "Check the player name."); return; }
+        String reason = String.join("   +   ", chosen.stream().map(rule -> rule.title(config.english())).toList());
+        String duration = tr("Мут · ", "Mute · ") + StaffRule.muteDuration(chosen)
+                + (chosen.size() > 1 ? "  (" + String.join(" + ", chosen.stream().map(StaffRule::duration).toList()) + ")" : "");
+        var captured = StaffCaseRuntime.selected(fixedToken);
+        confirmation.open(fixedPlayer, reason, duration, captured == null ? "" : captured.message(), () -> {
+            if (StaffRuntime.punishMute(chosen, fixedPlayer)) {
+                StaffCaseRuntime.attachEvidence(fixedToken, StaffRule.muteCommand(chosen, fixedPlayer).orElse(""), reason, fixedPlayer); owner.close();
+                StaffRuntime.notice(tr("Команда отправлена для ", "Command sent for ") + fixedPlayer + ": "
+                        + String.join(", ", chosen.stream().map(StaffRule::id).toList()));
+            } else status = tr("Функция недоступна или подключение изменилось.", "The feature is unavailable or the connection changed.");
+        });
     }
 
     private void featureTile(float x, float y, float w, float h, String icon, String title, String description, boolean on, Runnable change) {

@@ -14,7 +14,13 @@ public final class StaffChatHighlight {
     });
     private StaffChatHighlight() { }
 
+    /** Rules ticked in advance when a message breaks more than one rule (insult + caps, advert + flood...). */
+    private static final Map<String,List<String>> PICKED=Collections.synchronizedMap(new LinkedHashMap<>(64,.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,List<String>> eldest){return size()>256;}
+    });
+
     public static String suggestedRule(String token) {return token==null?null:SUGGESTED.get(token);}
+    public static List<String> preselected(String token) {return token==null?List.of():PICKED.getOrDefault(token,List.of());}
 
     /**
      * @param lexicon insult dictionary, or null when insult highlighting is off
@@ -32,9 +38,13 @@ public final class StaffChatHighlight {
         List<StaffChatSpam.Hit> spam=flood&&!checkChat?StaffChatSpam.find(player,text,System.currentTimeMillis()):List.of();
         if(insults.isEmpty()&&adverts.isEmpty()&&spam.isEmpty())return message;
         if(token!=null&&!token.isEmpty()) {
-            if(!adverts.isEmpty())SUGGESTED.put(token,AD_RULE);
-            // With an insult the moderator chooses among several rules; otherwise the first spam kind decides.
-            else if(insults.isEmpty()&&!spam.isEmpty())SUGGESTED.put(token,spam.getFirst().kind().rule);
+            LinkedHashSet<String> found=new LinkedHashSet<>();
+            if(!adverts.isEmpty())found.add(AD_RULE);
+            for(var hit:spam)found.add(hit.kind().rule);
+            // One clear rule opens the list on it. With an insult (several possible rules) or several
+            // violations the detected rules are ticked, so the moderator adds the insult and mutes for all.
+            if(insults.isEmpty()&&found.size()==1)SUGGESTED.put(token,found.getFirst());
+            else if(!found.isEmpty())PICKED.put(token,List.copyOf(found));
         }
         int base=!insults.isEmpty()?MESSAGE_COLOR:!adverts.isEmpty()?AD_MESSAGE_COLOR:SPAM_MESSAGE_COLOR;
         List<StaffWordMatcher.Match> spamSpans=new ArrayList<>();
@@ -63,7 +73,7 @@ public final class StaffChatHighlight {
             marker(marked," [реклама]",AD_COLOR,"Похоже на рекламу: "+found+"\nПравило "+AD_RULE+". Кнопка (muted) откроет его сразу.");
         }
         for(var hit:spam)
-            marker(marked," ["+hit.kind().label+"]",SPAM_COLOR,"Похоже на "+hit.kind().label+": "+hit.reason()+"\nПравило "+hit.kind().rule+".");
+            marker(marked," ["+hit.kind().label+"]",SPAM_COLOR,"Похоже на "+hit.kind().label+": "+hit.reason()+"\nПравило "+hit.kind().rule+". В муте можно отметить и другие правила.");
         return marked;
     }
 

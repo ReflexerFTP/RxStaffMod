@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Collection;
 import java.util.ArrayList;
+import java.util.List;
 
 /** All server-facing operations share the same connection and feature gate. */
 public final class StaffRuntime {
@@ -219,6 +220,12 @@ public final class StaffRuntime {
         if (!allowed() || !(mute ? StaffConfig.get().mutedEnabled : StaffConfig.get().holderEnabled)) return false;
         if (rule.chat() != mute) return false;
         return rule.command(player).map(StaffRuntime::sendCommand).orElse(false);
+    }
+
+    /** Mute for several chat rules at once; one rule sends its usual command. */
+    public static boolean punishMute(List<StaffRule> rules, String player) {
+        if (!allowed() || !StaffConfig.get().mutedEnabled) return false;
+        return StaffRule.muteCommand(rules, player).map(StaffRuntime::sendCommand).orElse(false);
     }
 
     public static boolean sendCommand(String command) {

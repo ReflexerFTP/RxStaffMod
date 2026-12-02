@@ -99,9 +99,10 @@ public final class RxStaffScreen extends RxCompatScreen {
         RxStaffScreen screen = category("Chat");
         screen.content.mode(StaffContent.Mode.MUTE, player);
         screen.content.evidenceToken(token);
-        // A message flagged as advertising opens the mute list on the advertising rule.
+        // One detected rule opens the list on it; several (insult + caps...) are ticked for one combined mute.
         String rule = dev.makcimtecak.rxgui.client.feature.StaffChatHighlight.suggestedRule(token);
         if (rule != null) screen.content.suggestRule(rule);
+        screen.content.pickRules(dev.makcimtecak.rxgui.client.feature.StaffChatHighlight.preselected(token));
         return screen;
     }
 
@@ -124,6 +125,8 @@ public final class RxStaffScreen extends RxCompatScreen {
     }
 
     public boolean isHolder() { return content.isHolder(); }
+    /** Rules ticked for a combined mute (tests). */
+    public java.util.List<String> pickedRules() { return content.pickedRules(); }
 
     public static RxStaffScreen reports( dev.makcimtecak.rxgui.client.feature.StaffJournal.Shift shift) {
         RxStaffScreen screen = category("Statistics"); screen.content.report(shift); return screen;

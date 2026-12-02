@@ -1,5 +1,6 @@
 package dev.makcimtecak.rxgui.client.feature;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -46,5 +47,36 @@ public record StaffRule(String id, String textRu, String textEn, Action action, 
             case PERMANENT_BAN -> Optional.of("/litebans:ban " + player + " duration:permanent " + id);
             case INFORMATION -> Optional.empty();
         };
+    }
+
+    /** One mute for several chat rules: the durations add up and the reason names every rule. */
+    public static Optional<String> muteCommand(List<StaffRule> rules, String player) {
+        if (rules.isEmpty() || rules.stream().anyMatch(rule -> rule.action != Action.MUTE)) return Optional.empty();
+        if (rules.size() == 1) return rules.getFirst().command(player);
+        if (player == null || !PLAYER.matcher(player).matches()) return Optional.empty();
+        return Optional.of("/tempmute " + player + " " + duration(totalMinutes(rules), "") + " "
+                + String.join(", ", rules.stream().map(StaffRule::id).toList()));
+    }
+
+    /** Total of several mutes for display, e.g. "1h 30m". */
+    public static String muteDuration(List<StaffRule> rules) { return duration(totalMinutes(rules), " "); }
+
+    private static long totalMinutes(List<StaffRule> rules) {
+        long total = 0;
+        for (StaffRule rule : rules) {
+            long amount = Long.parseLong(rule.duration.substring(0, rule.duration.length() - 1));
+            total += amount * switch (rule.duration.charAt(rule.duration.length() - 1)) { case 'd' -> 1440; case 'h' -> 60; default -> 1; };
+        }
+        return total;
+    }
+
+    /** LiteBans gets a single unit (90m); the display splits it (1h 30m). */
+    private static String duration(long minutes, String separator) {
+        if (separator.isEmpty()) return minutes % 1440 == 0 ? minutes / 1440 + "d" : minutes % 60 == 0 ? minutes / 60 + "h" : minutes + "m";
+        List<String> parts = new java.util.ArrayList<>();
+        if (minutes >= 1440) parts.add(minutes / 1440 + "d");
+        if (minutes % 1440 >= 60) parts.add(minutes % 1440 / 60 + "h");
+        if (minutes % 60 > 0) parts.add(minutes % 60 + "m");
+        return String.join(separator, parts);
     }
 }

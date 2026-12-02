@@ -82,6 +82,29 @@ public class StaffClientTest implements FabricClientGameTest {
             ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ВЫ ВСЕ НУБЫ ТУТ"), "Cheater_228", null, true, true, "caps-token"); });
             check("2.4".equals(StaffChatHighlight.suggestedRule("caps-token")), "no 2.4 suggestion for caps");
 
+            // 4b2. Caps with an insult: caps is ticked, the insult rule is added, one mute for both.
+            ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ТЫ ДЕБИЛ ПОЛНЫЙ"), "Cheater_228", StaffChatLexicon.get(), true, true, "both-token"); });
+            check(StaffChatHighlight.suggestedRule("both-token") == null && StaffChatHighlight.preselected("both-token").equals(java.util.List.of("2.4")),
+                    "caps + insult should tick 2.4: " + StaffChatHighlight.preselected("both-token"));
+            var insult = StaffRules.chat().stream().filter(r -> r.id().equals("2.1")).findFirst().orElseThrow();
+            var caps = StaffRules.chat().stream().filter(r -> r.id().equals("2.4")).findFirst().orElseThrow();
+            String both = StaffRule.muteCommand(java.util.List.of(insult, caps), "Cheater_228").orElse("");
+            check(both.equals("/tempmute Cheater_228 90m 2.1, 2.4"), "combined mute: " + both);
+            check(StaffRule.muteDuration(java.util.List.of(insult, caps)).equals("1h 30m"), "combined duration");
+            check(StaffRule.muteCommand(java.util.List.of(caps), "Cheater_228").orElse("").equals("/tempmute Cheater_228 30m 2.4"), "single rule unchanged");
+            check(StaffRule.muteCommand(java.util.List.of(insult, caps), "bad name!").isEmpty(), "invalid name accepted");
+            check(ctx.computeOnClient(c -> StaffRuntime.punishMute(java.util.List.of(insult, caps), "Cheater_228")), "combined mute not sent");
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.mute("Cheater_228", "both-token")));
+            ctx.waitTicks(20);
+            check(ctx.computeOnClient(c -> c.currentScreen instanceof RxStaffScreen s ? s.pickedRules() : java.util.List.of()).equals(java.util.List.of("2.4")), "mute screen did not tick 2.4");
+            ctx.takeScreenshot("rxstaff-4b2-mute-caps-insult");
+            ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ЗАХОДИ НА PLAY.FUNTIME.SU"), "Cheater_228", null, true, true, "two-token"); });
+            check(StaffChatHighlight.preselected("two-token").equals(java.util.List.of("2.8", "2.4")), "advert + caps: " + StaffChatHighlight.preselected("two-token"));
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.mute("Cheater_228", "two-token")));
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("rxstaff-4b3-mute-two-rules");
+            ctx.runOnClient(c -> c.setScreen(null));
+
             // 4c. Check reminders: one minute, time up, re-armed by added time.
             String steps = ctx.computeOnClient(c -> {
                 StringBuilder out = new StringBuilder();

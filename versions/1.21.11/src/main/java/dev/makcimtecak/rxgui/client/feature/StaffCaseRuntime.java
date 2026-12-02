@@ -39,11 +39,14 @@ public final class StaffCaseRuntime {
         return StaffJournal.get().evidence(c.id, c.owner, c.server, c.player, c.time, c.message, reason, punishmentId) != null;
     }
     public static void attachEvidence(String token, StaffRule rule, String player) {
+        attachEvidence(token, rule.command(player).orElse(""), rule.title(StaffConfig.get().english()), player);
+    }
+    public static void attachEvidence(String token, String sent, String reason, String player) {
         Capture c = selected(token); if (c == null || !c.player.equalsIgnoreCase(player)) return;
-        String command = rule.command(player).orElse("").replaceFirst("^/", "");
+        String command = sent.replaceFirst("^/", "");
         String punishment = StaffStatistics.get().entries(c.owner, c.server).stream().filter(e -> e.player().equalsIgnoreCase(player)
                 && e.command().equals(command) && System.currentTimeMillis() - e.createdAt() < 5000).map(StaffPunishment::id).findFirst().orElse("");
-        saveEvidence(token, rule.title(StaffConfig.get().english()), punishment);
+        saveEvidence(token, reason, punishment);
     }
     public static void serverMessage(Text message, boolean overlay) {
         if (overlay || !StaffRuntime.allowed()) return;
