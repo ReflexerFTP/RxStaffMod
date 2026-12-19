@@ -73,6 +73,7 @@ public final class StaffRuntime {
     private static Text playerMessage(Text message, String player) {
         StaffConfig config = StaffConfig.get();
         String token = StaffCaseRuntime.capture(player, message);
+        StaffNicknames.seen(onlinePlayers(), System.currentTimeMillis());
         Text visible = StaffChatHighlight.apply(message, player, config.chatHighlightEnabled ? StaffChatLexicon.get() : null,
                 config.chatAdsEnabled, config.chatFloodEnabled, token);
         return StaffChatMessages.decorate(visible, player, config.mutedEnabled,

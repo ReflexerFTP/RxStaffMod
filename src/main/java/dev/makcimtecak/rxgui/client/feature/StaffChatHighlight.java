@@ -35,7 +35,7 @@ public final class StaffChatHighlight {
         String text=plain.substring(body);
         List<StaffWordMatcher.Match> insults=lexicon==null?List.of():lexicon.find(text);
         List<StaffWordMatcher.Match> adverts=ads&&!checkChat?StaffAdDetector.find(text):List.of();
-        List<StaffChatSpam.Hit> spam=flood&&!checkChat?StaffChatSpam.find(player,text,System.currentTimeMillis()):List.of();
+        List<StaffChatSpam.Hit> spam=flood&&!checkChat?StaffChatSpam.find(player,text,StaffNicknames.find(text),System.currentTimeMillis()):List.of();
         if(insults.isEmpty()&&adverts.isEmpty()&&spam.isEmpty())return message;
         if(token!=null&&!token.isEmpty()) {
             LinkedHashSet<String> found=new LinkedHashSet<>();

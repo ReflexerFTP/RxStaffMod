@@ -82,6 +82,20 @@ public class StaffClientTest implements FabricClientGameTest {
             ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ВЫ ВСЕ НУБЫ ТУТ"), "Cheater_228", null, true, true, "caps-token"); });
             check("2.4".equals(StaffChatHighlight.suggestedRule("caps-token")), "no 2.4 suggestion for caps");
 
+            // 4b1. Nicknames with caps or flood in them are not a violation, the rest of the message still is.
+            ctx.runOnClient(c -> { StaffNicknames.clear(); StaffNicknames.seen(java.util.List.of("GITARA", "11111111YYYYYY", "xx_xx_xx_xx", "Krampus"), System.currentTimeMillis()); });
+            String[][] nicknames = {{"GITARA DS", ""}, {"11111111YYYYYY сколько сеток взять что б ты пошел со мной", ""}, {"11111111yyyyyy го", ""},
+                    {"@GITARA, привет", ""}, {"xx_xx_xx_xx го", ""}, {"GITARA ИДИ СЮДА", "2.4"}, {"KRAMPUS привет", "2.4"}, {"GITARAAAAAAAAA", "2.3"},
+                    {"GITARA аааааааааа", "2.3"}, {"GITARA GITARA GITARA GITARA", "2.3"}, {"DRAGON привет", "2.4"}, {"22222222ZZ го", "2.3"}};
+            for (int i = 0; i < nicknames.length; i++) {
+                String body = nicknames[i][0], token = "nick-token-" + i;
+                ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal(body), "Cheater_228", null, true, true, token); });
+                String rule = StaffChatHighlight.suggestedRule(token);
+                String got = rule != null ? rule : String.join(", ", StaffChatHighlight.preselected(token));
+                check(body.startsWith("GITARAAAA") ? got.contains("2.3") : got.equals(nicknames[i][1]), "nickname case \"" + body + "\": " + got);
+            }
+            ctx.runOnClient(c -> StaffNicknames.clear());
+
             // 4b2. Caps with an insult: caps is ticked, the insult rule is added, one mute for both.
             ctx.runOnClient(c -> { StaffChatSpam.clear(); StaffChatHighlight.apply(Text.literal("ТЫ ДЕБИЛ ПОЛНЫЙ"), "Cheater_228", StaffChatLexicon.get(), true, true, "both-token"); });
             check(StaffChatHighlight.suggestedRule("both-token") == null && StaffChatHighlight.preselected("both-token").equals(java.util.List.of("2.4")),
@@ -192,7 +206,7 @@ public class StaffClientTest implements FabricClientGameTest {
             ctx.runOnClient(c -> c.setScreen(null));
             ctx.waitTicks(5);
         }
-        System.out.println("[RxStaff test] PASS marks, ad + flood highlight, rule suggestions, reminders, report periods, phrases, no Copy, HUD drag, panel position, pages");
+        System.out.println("[RxStaff test] PASS marks, ad + flood highlight, nicknames, rule suggestions, reminders, report periods, phrases, no Copy, HUD drag, panel position, pages");
     }
 
     private static void check(boolean ok, String message) {
