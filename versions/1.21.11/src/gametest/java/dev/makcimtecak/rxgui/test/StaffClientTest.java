@@ -154,6 +154,33 @@ public class StaffClientTest implements FabricClientGameTest {
                 if (e[0] == 2) ctx.takeScreenshot("rxstaff-4d-reports-7days");
             }
 
+            // 4d2. Reports are cleared after a check: a free player, one from the last queue page, not another moderator's, not on start, not when off.
+            String other = java.util.UUID.nameUUIDFromBytes("other".getBytes()).toString();
+            ctx.runOnClient(c -> { StaffConfig.get().resetReportsAfterCheck = true; StaffPreview.assign("ToxicGuy", other, "Moder_Alex"); StaffLive.browse(1, 0, 0); });
+            ctx.waitTicks(20);
+            String[][] checks = {{"ПРОВЕРКА › Проверка игрока SpamBot_01 начата на 15 мин.", "45"}, {"ПРОВЕРКА › Проверка игрока Cheater_228 завершена.", "44"},
+                    {"ПРОВЕРКА › Наказание для Player_140 выдано: Читы", "43"}, {"ПРОВЕРКА › Проверка игрока Player_140 завершена.", "43"},
+                    {"ПРОВЕРКА › Проверка игрока ToxicGuy завершена.", "43"}, {"ПРОВЕРКА › Проверка игрока Nobody_1 завершена.", "43"}};
+            for (String[] step : checks) {
+                ctx.runOnClient(c -> StaffCaseRuntime.serverMessage(Text.literal(step[0]), false));
+                for (int t = 0; t < 150 && !ctx.computeOnClient(c -> StaffReportReset.idle()); t++) ctx.waitTicks(2);
+                check(ctx.computeOnClient(c -> StaffReportReset.idle()), "reset did not finish: " + step[0]);
+                ctx.waitTicks(20);
+                int left = ctx.computeOnClient(c -> StaffLiveData.total());
+                check(left == Integer.parseInt(step[1]), step[0] + " -> " + left + " in the queue");
+                check(ctx.computeOnClient(c -> StaffLiveData.page()) == 1 && ctx.computeOnClient(c -> StaffLiveData.sort()) == 0, "the visible queue page moved");
+            }
+            check(ctx.computeOnClient(c -> StaffLiveData.mine()) == 0, "a claim was left behind");
+            ctx.runOnClient(c -> { StaffConfig.get().resetReportsAfterCheck = false; StaffCaseRuntime.serverMessage(Text.literal("ПРОВЕРКА › Проверка игрока XrayMiner завершена."), false); });
+            check(ctx.computeOnClient(c -> StaffReportReset.idle()), "reset ran while switched off");
+            ctx.runOnClient(c -> { StaffConfig.get().resetReportsAfterCheck = true; c.setScreen(null); });
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("rxstaff-4d2-reset-notices");
+            ctx.runOnClient(c -> c.setScreen(RxStaffScreen.check("Cheater_228")));
+            ctx.waitTicks(30);
+            ctx.takeScreenshot("rxstaff-4d3-check-switch");
+            ctx.runOnClient(c -> c.setScreen(null));
+
             // 4e. Discord Rich Presence on the real Discord client, if one is running.
             for (int t = 0; t < 30 && !ctx.computeOnClient(c -> StaffDiscord.status()).equals("on") && !ctx.computeOnClient(c -> StaffDiscord.status()).equals("no-discord"); t++) ctx.waitTicks(20);
             String discord = ctx.computeOnClient(c -> StaffDiscord.status());
@@ -206,7 +233,7 @@ public class StaffClientTest implements FabricClientGameTest {
             ctx.runOnClient(c -> c.setScreen(null));
             ctx.waitTicks(5);
         }
-        System.out.println("[RxStaff test] PASS marks, ad + flood highlight, nicknames, rule suggestions, reminders, report periods, phrases, no Copy, HUD drag, panel position, pages");
+        System.out.println("[RxStaff test] PASS marks, ad + flood highlight, nicknames, rule suggestions, reminders, report periods, report reset, phrases, no Copy, HUD drag, panel position, pages");
     }
 
     private static void check(boolean ok, String message) {

@@ -27,6 +27,8 @@ public final class StaffLive {
     private static int scanPage;
     private static final java.util.Map<String, StaffLiveData.Report> scanRows = new java.util.LinkedHashMap<>();
     private static boolean wasViewing;
+    /** The pending report request belongs to StaffReportReset, so its answer must not move the visible queue. */
+    private static boolean resetting;
     private StaffLive() { }
     public record Checks(String json) implements CustomPayload {
         public static final Id<Checks> ID = new Id<>(Identifier.of("rxstaff", "checks"));
@@ -61,7 +63,7 @@ public final class StaffLive {
     public static void reset() {
         for (int i = 0; i < 2; i++) { pending[i] = next[i] = sent[i] = 0; }
         page = sort = filter = 0; connected = false; deferred = null; reportsReadyAt = 0; StaffLiveData.clear();
-        scanPage = 0; scanRows.clear();
+        scanPage = 0; scanRows.clear(); resetting = false; StaffReportReset.clear();
     }
     public static void tick(MinecraftClient client) {
         if (!StaffRuntime.allowed()) { if (connected) reset(); return; }
@@ -72,12 +74,19 @@ public final class StaffLive {
         wasViewing = viewing;
         long now = System.nanoTime();
         for (int i = 0; i < 2; i++) {
-            if (!supported(i)) { StaffLiveData.unavailable(i == 0); pending[i] = 0; if (i == 1) deferred = null; continue; }
-            if (pending[i] != 0 && now - sent[i] > 5_000_000_000L) pending[i] = 0;
+            if (!supported(i)) { StaffLiveData.unavailable(i == 0); pending[i] = 0; if (i == 1) { deferred = null; resetting = false; StaffReportReset.clear(); } continue; }
+            if (pending[i] != 0 && now - sent[i] > 5_000_000_000L) {
+                pending[i] = 0;
+                if (i == 1 && resetting) { resetting = false; StaffReportReset.failed(); }
+            }
             if (i == 1 && deferred != null) {
                 if (pending[i] == 0 && now >= reportsReadyAt) {
                     Deferred request = deferred; deferred = null; send(i, request.action(), request.report());
                 }
+                continue;
+            }
+            if (i == 1 && !StaffReportReset.idle()) {
+                if (pending[i] == 0 && now >= reportsReadyAt) sendReset(StaffReportReset.next());
                 continue;
             }
             // The queue is polled while the panel is open, and slowly while closed only for player marks with others nearby.
@@ -149,15 +158,36 @@ public final class StaffLive {
         // Checks: every second only while one runs (HUD timer); otherwise a slow heartbeat notices a new check.
         boolean open = MinecraftClient.getInstance().currentScreen instanceof RxStaffScreen;
         next[i] = sent[i] + (i == 0 ? (StaffLiveData.check() != null ? 1_000_000_000L : open ? 2_000_000_000L : 5_000_000_000L) : open ? 3_000_000_000L : 10_000_000_000L);
+        transmit(i, request);
+        return true;
+    }
+    /** Newest first and unfiltered, whatever the moderator is looking at. */
+    private static void sendReset(StaffReportReset.Request step) {
+        JsonObject request = new JsonObject();
+        request.addProperty("protocol", 1); request.addProperty("request", ++serial); request.addProperty("action", step.action());
+        request.addProperty("page", step.page()); request.addProperty("sort", 1); request.addProperty("filter", 0);
+        if (step.report() != null) { request.addProperty("target", step.report().id()); request.addProperty("through", step.report().lastId()); }
+        pending[1] = serial; sent[1] = System.nanoTime(); reportsReadyAt = sent[1] + 300_000_000L; resetting = true;
+        transmit(1, request);
+    }
+    private static void resetAnswer(JsonObject response) {
+        resetting = false; pending[1] = 0; reportsReadyAt = System.nanoTime() + 250_000_000L;
+        try {
+            StaffReportReset.answer(response.get("status").getAsString(), StaffLiveData.rows(response), response.has("pages") ? response.get("pages").getAsInt() : 1);
+        } catch (RuntimeException e) { StaffReportReset.failed(); }
+        // The queue changed: refresh what is on screen right away.
+        if (StaffReportReset.idle()) { scanPage = 0; scanRows.clear(); next[1] = System.nanoTime(); }
+    }
+    private static void transmit(int i, JsonObject request) {
         if (StaffPreview.ENABLED) receive(i, (i == 0 ? StaffPreview.checks(request) : StaffPreview.reports(request, StaffStatisticsRuntime.moderatorId())).toString());
         else ClientPlayNetworking.send(i == 0 ? new Checks(request.toString()) : new Reports(request.toString()));
-        return true;
     }
     private static void receive(int i, String text) {
         if (!StaffRuntime.allowed() || pending[i] == 0) return;
         try {
             JsonObject response = JsonParser.parseString(text).getAsJsonObject();
             if (response.get("request").getAsLong() != pending[i]) return;
+            if (i == 1 && resetting) { resetAnswer(response); return; }
             if (StaffLiveData.accept(i == 0, response)) {
                 pending[i] = 0;
                 if (i == 1) {

@@ -121,19 +121,8 @@ public final class StaffLiveData {
                 if (status.equals("denied") || status.equals("error")) {
                     reports = List.of(); total = waiting = mine = 0; reportsStatus = status; reportsAt = 0; return true;
                 }
-                List<Report> next = new ArrayList<>();
-                JsonArray rows = json.getAsJsonArray("rows");
-                if (rows.size() > 20) return false;
-                for (JsonElement entry : rows) {
-                    JsonObject r = entry.getAsJsonObject();
-                    String name = r.get("name").getAsString();
-                    if (!StaffRuntime.validPlayer(name)) continue;
-                    String id = UUID.fromString(r.get("id").getAsString()).toString();
-                    String owner = r.get("owner").getAsString();
-                    if (!owner.isEmpty()) owner = UUID.fromString(owner).toString();
-                    next.add(new Report(id, name, Math.max(1, r.get("count").getAsInt()), r.get("lastId").getAsLong(),
-                            r.get("lastAt").getAsLong(), clean(r.get("reason").getAsString(), 160), owner, clean(r.get("ownerName").getAsString(), 16)));
-                }
+                if (json.getAsJsonArray("rows").size() > 20) return false;
+                List<Report> next = rows(json);
                 int nextTotal = Math.max(0, json.get("total").getAsInt());
                 int nextWaiting = Math.max(0, json.get("waiting").getAsInt()), nextMine = Math.max(0, json.get("mine").getAsInt());
                 int nextPage = Math.max(0, json.get("page").getAsInt()), nextPages = Math.max(1, json.get("pages").getAsInt());
@@ -145,6 +134,22 @@ public final class StaffLiveData {
             }
             return true;
         } catch (RuntimeException ignored) { return false; }
+    }
+    /** The queue rows of an answer; empty when it carries none. */
+    static List<Report> rows(JsonObject json) {
+        List<Report> rows = new ArrayList<>();
+        if (!json.has("rows")) return rows;
+        for (JsonElement entry : json.getAsJsonArray("rows")) {
+            JsonObject r = entry.getAsJsonObject();
+            String name = r.get("name").getAsString();
+            if (!StaffRuntime.validPlayer(name)) continue;
+            String id = UUID.fromString(r.get("id").getAsString()).toString();
+            String owner = r.get("owner").getAsString();
+            if (!owner.isEmpty()) owner = UUID.fromString(owner).toString();
+            rows.add(new Report(id, name, Math.max(1, r.get("count").getAsInt()), r.get("lastId").getAsLong(),
+                    r.get("lastAt").getAsLong(), clean(r.get("reason").getAsString(), 160), owner, clean(r.get("ownerName").getAsString(), 16)));
+        }
+        return rows;
     }
     private static String clean(String text, int max) { return text.replaceAll("[\\p{Cntrl}§]", " ").substring(0, Math.min(max, text.length())); }
 }

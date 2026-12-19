@@ -53,6 +53,10 @@ public final class StaffCaseRuntime {
         var event = StaffCheckFeedback.parse(message.getString()); if (event == null) return;
         String owner = StaffStatisticsRuntime.moderatorId(), server = StaffStatisticsRuntime.server();
         if (event.status().equals("active")) StaffJournal.get().startCheck(owner, server, event.player());
-        else StaffJournal.get().endCheck(owner, server, event.player(), event.status());
+        else {
+            StaffJournal.get().endCheck(owner, server, event.player(), event.status());
+            StaffConfig config = StaffConfig.get();
+            if (config.checkEnabled && config.resetReportsAfterCheck) StaffReportReset.request(event.player());
+        }
     }
 }

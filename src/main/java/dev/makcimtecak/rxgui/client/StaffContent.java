@@ -303,6 +303,9 @@ final class StaffContent {
         });
         button(X + 294, 360, 148, 40, tr("Назад", "Back"), false, this::categoryChanged);
         RxText.line(ctx, tr("Допустимо 1–60 минут. Таймер проверки появится в HUD.", "Allowed: 1–60 minutes. The check timer appears in the HUD."), X, 446, W, RxStyle.SMALL, RxStyle.MUTED, false);
+        RxStyle.surface(ctx, X, 474, W, 46);
+        switchRow(X, 475, W, tr("Сбрасывать жалобы на игрока после проверки", "Clear the player's reports after the check"), config.resetReportsAfterCheck,
+                () -> config.resetReportsAfterCheck = !config.resetReportsAfterCheck);
     }
 
     private void drawVisuals() {

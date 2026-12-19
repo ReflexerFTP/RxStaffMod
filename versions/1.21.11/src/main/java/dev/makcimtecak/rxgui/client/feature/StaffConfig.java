@@ -40,6 +40,8 @@ public final class StaffConfig {
     public boolean chatFloodEnabled = true;
     public boolean checkRemindersEnabled = true;
     public boolean discordStatusEnabled = true;
+    /** Clear a player's reports once their check is finished or a verdict is given. */
+    public boolean resetReportsAfterCheck = true;
     public boolean checkHudEnabled = true;
     public int checkHudCorner = 0;
     public float windowScale = 1f;
@@ -91,6 +93,7 @@ public final class StaffConfig {
             chatFloodEnabled = bool(preserved, "chatFloodEnabled", true);
             checkRemindersEnabled = bool(preserved, "checkRemindersEnabled", true);
             discordStatusEnabled = bool(preserved, "discordStatusEnabled", true);
+            resetReportsAfterCheck = bool(preserved, "resetReportsAfterCheck", true);
             checkHudEnabled = bool(preserved, "checkHudEnabled", true);
             checkHudCorner = (int) number(preserved, "checkHudCorner", 0, 0, 3);
             windowScale = number(preserved, "windowScale", 1, .8f, 1.3f);
@@ -168,6 +171,7 @@ public final class StaffConfig {
             result.addProperty("chatFloodEnabled", chatFloodEnabled);
             result.addProperty("checkRemindersEnabled", checkRemindersEnabled);
             result.addProperty("discordStatusEnabled", discordStatusEnabled);
+            result.addProperty("resetReportsAfterCheck", resetReportsAfterCheck);
             result.addProperty("checkHudEnabled", checkHudEnabled);
             result.addProperty("checkHudCorner", checkHudCorner);
             result.addProperty("windowScale", windowScale);

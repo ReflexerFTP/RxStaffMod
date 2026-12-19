@@ -162,6 +162,11 @@ public final class StaffPreview {
     }
 
     /** One demo report pushed shortly after joining so the toast can be seen. */
+    /** For tests: another moderator takes a player's reports. */
+    public static void assign(String name, String ownerId, String ownerName) {
+        for (Report r : REPORTS.values()) if (r.name().equals(name)) { r.owner()[0] = ownerId; r.owner()[1] = ownerName; }
+    }
+
     static JsonObject reportPush() {
         JsonObject push = new JsonObject();
         push.addProperty("protocol", StaffTeam.PROTOCOL); push.addProperty("request", 0); push.addProperty("push", "report");
@@ -200,7 +205,7 @@ public final class StaffPreview {
             else switch (action) {
                 case "claim" -> { target.owner()[0] = moderatorId; target.owner()[1] = me(); }
                 case "release" -> { target.owner()[0] = ""; target.owner()[1] = ""; }
-                case "resolve" -> REPORTS.remove(target.id());
+                case "resolve" -> { if (target.owner()[0].equals(moderatorId)) REPORTS.remove(target.id()); else status = "conflict"; }
                 default -> status = "invalid";
             }
         }
